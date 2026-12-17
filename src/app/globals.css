@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --unb-green: #006633;
+    --unb-green-light: #008940;
+    --unb-blue: #003366;
+    --unb-blue-light: #004a8f;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased selection:bg-unb-green/15 selection:text-unb-green;
+  }
+}
+
+/* Padrão geométrico científico sutil para o cabeçalho institucional UnB */
+.unb-hero-mesh {
+  background-color: #00264d;
+  background-image:
+    radial-gradient(at 12% 18%, rgba(0, 137, 64, 0.52) 0px, transparent 55%),
+    radial-gradient(at 88% 15%, rgba(0, 102, 51, 0.45) 0px, transparent 50%),
+    radial-gradient(at 52% 90%, rgba(0, 74, 143, 0.65) 0px, transparent 60%);
+}
+
+.lab-grid-overlay {
+  background-size: 28px 28px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
+
+/* Scrollbar elegante */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Impressão limpa de etiquetas QR Code */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-qr-sheet,
+  #printable-qr-sheet * {
+    visibility: visible;
+  }
+  #printable-qr-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: white !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+}
