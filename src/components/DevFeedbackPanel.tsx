@@ -11,6 +11,7 @@ import {
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   Bug,
+  Camera,
   CheckCircle2,
   ClipboardCopy,
   Clock,
@@ -241,6 +242,49 @@ export function DevFeedbackPanel({
     const list = Array.from(incoming);
     if (list.length === 0) return;
     setPendingFiles((prev) => [...prev, ...list].slice(0, 8));
+  };
+
+  const handleCaptureScreen = async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getDisplayMedia
+    ) {
+      onNotify(
+        "Captura direta indisponível neste navegador. Tire um print e cole com Ctrl+V ou anexe o arquivo."
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: "browser" } as MediaTrackConstraints,
+        audio: false,
+      });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      await video.play();
+
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || window.innerWidth;
+      canvas.height = video.videoHeight || window.innerHeight;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      }
+      stream.getTracks().forEach((t) => t.stop());
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png")
+      );
+      if (blob) {
+        const file = new File([blob], `captura-${Date.now()}.png`, {
+          type: "image/png",
+        });
+        addFiles([file]);
+        onNotify("Print da tela capturado e anexado!");
+      }
+    } catch {
+      onNotify("Captura cancelada ou não autorizada.");
+    }
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
@@ -627,6 +671,14 @@ export function DevFeedbackPanel({
                   clique para anexar
                 </button>
               </p>
+              <button
+                type="button"
+                onClick={handleCaptureScreen}
+                className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all"
+              >
+                <Camera className="w-3.5 h-3.5 text-unb-blue" />
+                Capturar Tela Agora
+              </button>
               <p className="text-[10px] text-slate-400">
                 PNG, JPG, PDF, Planilhas (XLSX/CSV), TXT/JSON (até 8 anexos)
               </p>
