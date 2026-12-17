@@ -51,6 +51,15 @@ function getSupabaseConfig() {
   return { url, key };
 }
 
+function buildHeaders(key, extra = {}) {
+  const headers = { apikey: key, ...extra };
+  // Chaves legacy anon são JWT (eyJ...); chaves sb_publishable_ não usam Bearer
+  if (key.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
 async function saveAttachment(att, itemDir) {
   fs.mkdirSync(itemDir, { recursive: true });
   const safeName = (att.name || "anexo").replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -77,10 +86,7 @@ async function pullFeedbacks() {
   const { url, key } = getSupabaseConfig();
   const endpoint = `${url}/rest/v1/dev_feedback?status=in.(open,in_progress)&order=created_at.desc`;
   const res = await fetch(endpoint, {
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-    },
+    headers: buildHeaders(key),
   });
 
   if (!res.ok) {
@@ -157,10 +163,7 @@ async function resolveFeedback(id, summary) {
   const getRes = await fetch(
     `${url}/rest/v1/dev_feedback?id=eq.${encodeURIComponent(id)}&select=id,replies`,
     {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-      },
+      headers: buildHeaders(key),
     }
   );
   if (!getRes.ok) {
@@ -189,12 +192,10 @@ async function resolveFeedback(id, summary) {
     `${url}/rest/v1/dev_feedback?id=eq.${encodeURIComponent(id)}`,
     {
       method: "PATCH",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
+      headers: buildHeaders(key, {
         "Content-Type": "application/json",
         Prefer: "return=minimal",
-      },
+      }),
       body: JSON.stringify({
         status: "resolved",
         replies: [...existingReplies, newReply],
