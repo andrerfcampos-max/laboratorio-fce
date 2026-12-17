@@ -5,7 +5,6 @@ import {
   DevFeedbackAttachment,
   DevFeedbackCategory,
   DevFeedbackMessage,
-  DevFeedbackPriority,
   DevFeedbackStatus,
 } from "@/types/lab";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -14,21 +13,17 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCopy,
-  Clock,
   Cloud,
   Database,
   Download,
   FileText,
   HelpCircle,
-  ImagePlus,
   Loader2,
   MessageSquarePlus,
   Paperclip,
   Send,
   Sparkles,
   Trash2,
-  Upload,
-  Wrench,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -48,43 +43,43 @@ interface DevFeedbackPanelProps {
 }
 
 const SENDER_PROFILE_KEY = "fce_unb_feedback_sender_v1";
-const MAX_LOCAL_FILE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB por arquivo no modo localStorage
-const MAX_CLOUD_FILE_BYTES = 10 * 1024 * 1024; // 10 MB por arquivo no modo Supabase
+const MAX_LOCAL_FILE_BYTES = 1.5 * 1024 * 1024;
+const MAX_CLOUD_FILE_BYTES = 10 * 1024 * 1024;
 
-const CATEGORY_META: Record<
-  DevFeedbackCategory,
-  { label: string; icon: React.ComponentType<{ className?: string }>; badge: string }
-> = {
-  bug: {
-    label: "Bug / Erro",
+const CATEGORY_OPTIONS: {
+  id: DevFeedbackCategory;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge: string;
+}[] = [
+  {
+    id: "bug",
+    label: "Erro / Ajuste",
     icon: Bug,
-    badge: "bg-rose-100 text-rose-800 border-rose-200",
+    badge: "bg-rose-50 text-rose-700 border-rose-200",
   },
-  improvement: {
-    label: "Melhoria / Sugestão",
+  {
+    id: "improvement",
+    label: "Sugestão",
     icon: Sparkles,
-    badge: "bg-sky-100 text-sky-800 border-sky-200",
+    badge: "bg-sky-50 text-sky-700 border-sky-200",
   },
-  data_correction: {
-    label: "Correção de Dados",
-    icon: Wrench,
-    badge: "bg-amber-100 text-amber-800 border-amber-200",
-  },
-  question: {
-    label: "Dúvida / Outro",
+  {
+    id: "question",
+    label: "Dúvida",
     icon: HelpCircle,
     badge: "bg-slate-100 text-slate-700 border-slate-200",
   },
-};
+];
 
-const PRIORITY_META: Record<
-  DevFeedbackPriority,
+const CATEGORY_MAP: Record<
+  DevFeedbackCategory,
   { label: string; badge: string }
 > = {
-  low: { label: "Baixa", badge: "bg-slate-100 text-slate-600" },
-  medium: { label: "Média", badge: "bg-sky-100 text-sky-700" },
-  high: { label: "Alta", badge: "bg-amber-100 text-amber-800" },
-  critical: { label: "Crítica", badge: "bg-rose-600 text-white" },
+  bug: { label: "Erro / Ajuste", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  improvement: { label: "Sugestão", badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  data_correction: { label: "Dados", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  question: { label: "Dúvida", badge: "bg-slate-100 text-slate-700 border-slate-200" },
 };
 
 const STATUS_META: Record<
@@ -92,30 +87,30 @@ const STATUS_META: Record<
   { label: string; badge: string }
 > = {
   open: {
-    label: "Aberto / Em Análise",
+    label: "Em aberto",
     badge: "bg-amber-100 text-amber-800 border-amber-200",
   },
   in_progress: {
-    label: "Em Correção",
+    label: "Em correção",
     badge: "bg-sky-100 text-sky-800 border-sky-200",
   },
   resolved: {
-    label: "Corrigido — Pronto p/ Teste",
+    label: "Corrigido — Testar",
     badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
   },
   approved: {
-    label: "Testado e Aprovado",
+    label: "Aprovado",
     badge: "bg-emerald-600 text-white border-emerald-600",
   },
   wont_fix: {
     label: "Arquivado",
-    badge: "bg-slate-100 text-slate-600 border-slate-200",
+    badge: "bg-slate-100 text-slate-500 border-slate-200",
   },
 };
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -134,13 +129,15 @@ async function uploadAttachment(file: File): Promise<DevFeedbackAttachment> {
 
   if (isSupabaseConfigured && supabase) {
     if (file.size > MAX_CLOUD_FILE_BYTES) {
-      throw new Error(`Arquivo "${file.name}" excede o limite de 10 MB.`);
+      throw new Error(`"${file.name}" excede o limite de 10 MB.`);
     }
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storagePath = `reports/${Date.now()}-${safeName}`;
     const { error } = await supabase.storage
       .from("dev-feedback-files")
-      .upload(storagePath, file, { contentType: file.type || "application/octet-stream" });
+      .upload(storagePath, file, {
+        contentType: file.type || "application/octet-stream",
+      });
 
     if (!error) {
       const { data } = supabase.storage
@@ -155,16 +152,11 @@ async function uploadAttachment(file: File): Promise<DevFeedbackAttachment> {
         kind: isImage ? "image" : "file",
       };
     }
-    // Se o bucket ainda não existir no Supabase, cai para Data URL se couber
     if (file.size > MAX_LOCAL_FILE_BYTES) {
-      throw new Error(
-        `Bucket 'dev-feedback-files' indisponível e "${file.name}" excede 1.5 MB.`
-      );
+      throw new Error(`"${file.name}" excede 1.5 MB.`);
     }
   } else if (file.size > MAX_LOCAL_FILE_BYTES) {
-    throw new Error(
-      `No modo local, "${file.name}" deve ter no máximo 1.5 MB (conecte o Supabase para até 10 MB).`
-    );
+    throw new Error(`"${file.name}" deve ter no máximo 1.5 MB no modo local.`);
   }
 
   const dataUrl = await readFileAsDataUrl(file);
@@ -178,6 +170,11 @@ async function uploadAttachment(file: File): Promise<DevFeedbackAttachment> {
   };
 }
 
+function deriveTitle(text: string): string {
+  const firstLine = text.trim().split(/\r?\n/)[0] || "Relato de teste";
+  return firstLine.length > 65 ? `${firstLine.slice(0, 62)}...` : firstLine;
+}
+
 export function DevFeedbackPanel({
   messages,
   isTechnicianMode,
@@ -189,42 +186,41 @@ export function DevFeedbackPanel({
   onClose,
 }: DevFeedbackPanelProps) {
   const [senderName, setSenderName] = useState("");
-  const [senderRole, setSenderRole] = useState("Testador(a) Remoto(a)");
-  const [title, setTitle] = useState("");
+  const [editingName, setEditingName] = useState(false);
   const [category, setCategory] = useState<DevFeedbackCategory>("bug");
-  const [priority, setPriority] = useState<DevFeedbackPriority>("medium");
   const [description, setDescription] = useState("");
-  const [includeContext, setIncludeContext] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<Record<number, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState<"all" | DevFeedbackStatus>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending" | "resolved" | "approved"
+  >("all");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolveNote, setResolveNote] = useState("");
   const [reopeningId, setReopeningId] = useState<string | null>(null);
   const [reopenNote, setReopenNote] = useState("");
-  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Carrega identificação salva do testador
   useEffect(() => {
     try {
       const saved = localStorage.getItem(SENDER_PROFILE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.name) setSenderName(parsed.name);
-        if (parsed.role) setSenderRole(parsed.role);
       }
     } catch {
       // ignora
     }
   }, []);
 
-  // Gera objectURLs temporários para pré-visualização de imagens
   useEffect(() => {
     const urls: Record<number, string> = {};
     pendingFiles.forEach((f, idx) => {
@@ -249,9 +245,7 @@ export function DevFeedbackPanel({
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getDisplayMedia
     ) {
-      onNotify(
-        "Captura direta indisponível neste navegador. Tire um print e cole com Ctrl+V ou anexe o arquivo."
-      );
+      onNotify("Cole o print com Ctrl+V ou anexe uma foto.");
       return;
     }
     try {
@@ -267,90 +261,84 @@ export function DevFeedbackPanel({
       canvas.width = video.videoWidth || window.innerWidth;
       canvas.height = video.videoHeight || window.innerHeight;
       const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      }
+      if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       stream.getTracks().forEach((t) => t.stop());
 
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/png")
       );
       if (blob) {
-        const file = new File([blob], `captura-${Date.now()}.png`, {
-          type: "image/png",
-        });
-        addFiles([file]);
-        onNotify("Print da tela capturado e anexado!");
+        addFiles([
+          new File([blob], `print-${Date.now()}.png`, { type: "image/png" }),
+        ]);
+        onNotify("Print anexado!");
       }
     } catch {
-      onNotify("Captura cancelada ou não autorizada.");
+      onNotify("Captura cancelada.");
     }
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
-    const pastedImages: File[] = [];
+    const pasted: File[] = [];
     for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.type.startsWith("image/")) {
-        const blob = item.getAsFile();
+      if (items[i].type.startsWith("image/")) {
+        const blob = items[i].getAsFile();
         if (blob) {
-          const ext = item.type.split("/")[1] || "png";
-          const file = new File([blob], `print-${Date.now()}.${ext}`, {
-            type: item.type,
-          });
-          pastedImages.push(file);
+          const ext = items[i].type.split("/")[1] || "png";
+          pasted.push(
+            new File([blob], `print-${Date.now()}.${ext}`, {
+              type: items[i].type,
+            })
+          );
         }
       }
     }
-    if (pastedImages.length > 0) {
-      addFiles(pastedImages);
-      onNotify(`${pastedImages.length} print(s) colado(s) da área de transferência!`);
+    if (pasted.length > 0) {
+      addFiles(pasted);
+      onNotify(`${pasted.length} print(s) colado(s)!`);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !description.trim()) {
-      onNotify("Preencha o título e a descrição antes de enviar.");
+  const submitMessage = async () => {
+    if (!description.trim() && pendingFiles.length === 0) {
+      onNotify("Escreva uma mensagem ou anexe um print.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const finalName = senderName.trim() || "Testador Remoto";
-      const finalRole = senderRole.trim() || "Equipe / Usuário";
-      try {
-        localStorage.setItem(
-          SENDER_PROFILE_KEY,
-          JSON.stringify({ name: finalName, role: finalRole })
-        );
-      } catch {
-        // ignore
+      const finalName = senderName.trim() || "Testador";
+      if (senderName.trim()) {
+        try {
+          localStorage.setItem(
+            SENDER_PROFILE_KEY,
+            JSON.stringify({ name: finalName, role: "Testador" })
+          );
+        } catch {
+          // ignore
+        }
+        setEditingName(false);
       }
 
       const uploadedAttachments: DevFeedbackAttachment[] = [];
       for (const file of pendingFiles) {
-        const att = await uploadAttachment(file);
-        uploadedAttachments.push(att);
+        uploadedAttachments.push(await uploadAttachment(file));
       }
 
+      const text = description.trim() || "Print / arquivo enviado para análise.";
       const now = new Date().toISOString();
-      const contextInfo = includeContext
-        ? `${currentContextSummary} | Tela: ${window.innerWidth}x${window.innerHeight} | URL: ${window.location.pathname}${window.location.search}`
-        : undefined;
-
       const newMsg: DevFeedbackMessage = {
         id: `DEV-${Date.now().toString().slice(-6)}`,
-        title: title.trim(),
+        title: deriveTitle(text),
         category,
-        priority,
+        priority: "medium",
         status: "open",
-        description: description.trim(),
+        description: text,
         senderName: finalName,
-        senderRole: finalRole,
-        pageContext: contextInfo,
+        senderRole: "Testador",
+        pageContext: `${currentContextSummary} | ${window.innerWidth}x${window.innerHeight}`,
         attachments: uploadedAttachments,
         replies: [],
         createdAt: now,
@@ -358,65 +346,41 @@ export function DevFeedbackPanel({
       };
 
       await onCreateMessage(newMsg);
-      setTitle("");
       setDescription("");
       setPendingFiles([]);
-      setCategory("bug");
-      setPriority("medium");
-      onNotify("Mensagem enviada ao desenvolvedor com sucesso!");
+      onNotify("Enviado! Assim que corrigirmos, aparece aqui para reteste.");
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Erro ao processar anexos.";
-      onNotify(msg);
+      onNotify(err instanceof Error ? err.message : "Erro ao enviar.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleCopyForAI = async (msg: DevFeedbackMessage) => {
-    const attachmentsText =
-      msg.attachments.length > 0
-        ? msg.attachments
-            .map(
-              (a) =>
-                `- [${a.kind === "image" ? "Print" : "Arquivo"}] ${a.name} (${formatBytes(a.size)})${a.url.startsWith("http") ? `: ${a.url}` : ""}`
-            )
-            .join("\n")
-        : "Nenhum anexo.";
-
-    const repliesText =
-      msg.replies.length > 0
-        ? msg.replies
-            .map(
-              (r) =>
-                `- **${r.author}** (${r.role === "developer" ? "Dev" : "Testador"}): ${r.message}`
-            )
-            .join("\n")
-        : "Sem respostas ainda.";
-
+    const attachmentsText = msg.attachments.length
+      ? msg.attachments
+          .map(
+            (a) =>
+              `- [${a.kind}] ${a.name}${a.url.startsWith("http") ? `: ${a.url}` : ""}`
+          )
+          .join("\n")
+      : "Sem anexos.";
     const markdown = [
-      `### Relato ${msg.id} — ${msg.title}`,
-      `- **Categoria:** ${CATEGORY_META[msg.category].label} | **Prioridade:** ${PRIORITY_META[msg.priority].label} | **Status:** ${STATUS_META[msg.status].label}`,
-      `- **Enviado por:** ${msg.senderName} (${msg.senderRole}) em ${new Date(msg.createdAt).toLocaleString("pt-BR")}`,
-      msg.pageContext ? `- **Contexto:** ${msg.pageContext}` : "",
+      `### ${msg.id} (${CATEGORY_MAP[msg.category].label}) — ${msg.senderName}`,
+      msg.pageContext ? `Contexto: ${msg.pageContext}` : "",
       "",
-      "**Descrição:**",
       msg.description,
       "",
-      "**Anexos:**",
       attachmentsText,
-      "",
-      "**Histórico de Conversa:**",
-      repliesText,
     ]
       .filter(Boolean)
       .join("\n");
 
     try {
       await navigator.clipboard.writeText(markdown);
-      onNotify("Relato copiado! Cole direto no chat com a IA para implementar.");
+      onNotify("Copiado para colar no chat com a IA!");
     } catch {
-      onNotify("Não foi possível acessar a área de transferência.");
+      onNotify("Erro ao copiar.");
     }
   };
 
@@ -427,78 +391,68 @@ export function DevFeedbackPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `labmap-feedback-dev-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `labmap-feedback-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify("Histórico de mensagens exportado em JSON.");
   };
 
-  const filteredMessages = messages.filter((m) =>
-    statusFilter === "all" ? true : m.status === statusFilter
-  );
-
-  const openCount = messages.filter(
-    (m) => m.status === "open" || m.status === "in_progress"
-  ).length;
   const readyForRetestCount = messages.filter(
     (m) => m.status === "resolved"
   ).length;
 
+  const filteredMessages = messages.filter((m) => {
+    if (statusFilter === "pending")
+      return m.status === "open" || m.status === "in_progress";
+    if (statusFilter === "resolved") return m.status === "resolved";
+    if (statusFilter === "approved") return m.status === "approved";
+    return true;
+  });
+
   return (
     <section className="rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-      {/* Cabeçalho da Aba */}
-      <div className="bg-gradient-to-r from-slate-900 via-unb-blue to-slate-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center">
-            <MessageSquarePlus className="w-5 h-5 text-emerald-300" />
-          </div>
+      {/* Cabeçalho enxuto */}
+      <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <MessageSquarePlus className="w-5 h-5 text-emerald-400 shrink-0" />
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                Mensagem ao Desenvolvedor
-              </h2>
-              {openCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-400 text-slate-950">
-                  {openCount} em aberto
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-sky-100/85">
-              Reporte ajustes, cole prints (<kbd className="px-1 py-0.5 rounded bg-white/15 font-mono text-[10px]">Ctrl+V</kbd>) e anexe arquivos para melhoria contínua até a versão final.
+            <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+              Mensagem ao Desenvolvedor
+            </h2>
+            <p className="text-[11px] text-slate-300">
+              Escreva, cole prints (<kbd className="px-1 bg-white/10 rounded font-mono text-[10px]">Ctrl+V</kbd>) e acompanhe as correções.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
               isSupabaseConfigured
-                ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/30"
-                : "bg-amber-500/20 text-amber-200 border-amber-400/30"
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-amber-500/20 text-amber-300"
             }`}
           >
             {isSupabaseConfigured ? (
               <>
-                <Cloud className="w-3.5 h-3.5" />
-                Nuvem Sincronizada
+                <Cloud className="w-3 h-3" />
+                Nuvem
               </>
             ) : (
               <>
-                <Database className="w-3.5 h-3.5" />
-                Modo Local (sem Supabase)
+                <Database className="w-3 h-3" />
+                Local
               </>
             )}
           </span>
 
-          {messages.length > 0 && (
+          {isTechnicianMode && messages.length > 0 && (
             <button
               type="button"
               onClick={handleExportJSON}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition-all"
-              title="Baixar todas as mensagens em JSON"
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all"
+              title="Exportar JSON"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Exportar</span>
             </button>
           )}
 
@@ -507,7 +461,7 @@ export function DevFeedbackPanel({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all"
-              aria-label="Fechar aba de mensagem ao desenvolvedor"
+              aria-label="Fechar"
             >
               <X className="w-4 h-4" />
             </button>
@@ -515,281 +469,206 @@ export function DevFeedbackPanel({
         </div>
       </div>
 
-      {!isSupabaseConfigured && (
-        <div className="px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            <strong>Atenção (Modo Local):</strong> As mensagens estão sendo salvas apenas neste navegador. Para receber relatos de usuários à distância em tempo real, configure <code className="font-mono bg-amber-100 px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code> e <code className="font-mono bg-amber-100 px-1 rounded">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> na Vercel e execute o <code className="font-mono bg-amber-100 px-1 rounded">supabase/schema.sql</code> atualizado.
-          </span>
-        </div>
-      )}
-
-      <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Coluna Esquerda: Formulário de Novo Relato */}
+      <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Envio Rápido (1 passo) */}
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitMessage();
+          }}
           onPaste={handlePaste}
-          className="lg:col-span-5 space-y-3.5 bg-slate-50/80 border border-slate-200 rounded-2xl p-4"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            addFiles(e.dataTransfer.files);
+          }}
+          className={`lg:col-span-5 rounded-2xl border p-3.5 space-y-3 transition-all self-start ${
+            isDragging
+              ? "border-unb-blue bg-sky-50/70"
+              : "border-slate-200 bg-slate-50/70"
+          }`}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Novo Relato / Solicitação
-            </h3>
-            <span className="text-[11px] font-semibold text-slate-500">
-              Aceita Ctrl+V de prints
-            </span>
-          </div>
+          {/* Pills de Tipo + Identificação compacta */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = category === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCategory(opt.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Seu Nome
-              </label>
+            {senderName && !editingName ? (
+              <button
+                type="button"
+                onClick={() => setEditingName(true)}
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                title="Alterar seu nome"
+              >
+                Por: <strong className="text-slate-700">{senderName}</strong>
+              </button>
+            ) : (
               <input
                 type="text"
                 value={senderName}
                 onChange={(e) => setSenderName(e.target.value)}
-                placeholder="Ex: Sarah Steffany"
-                className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-unb-blue"
+                onBlur={() => {
+                  if (senderName.trim()) setEditingName(false);
+                }}
+                placeholder="Seu nome (opcional)"
+                className="w-36 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-800 focus:outline-none focus:border-unb-blue"
               />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Função / Papel
-              </label>
-              <input
-                type="text"
-                value={senderRole}
-                onChange={(e) => setSenderRole(e.target.value)}
-                placeholder="Ex: Técnica / Docente"
-                className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-unb-blue"
-              />
-            </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Tipo
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as DevFeedbackCategory)}
-                className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-unb-blue"
-              >
-                <option value="bug">Bug / Erro</option>
-                <option value="improvement">Melhoria / Sugestão</option>
-                <option value="data_correction">Correção de Dados</option>
-                <option value="question">Dúvida / Outro</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Prioridade
-              </label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as DevFeedbackPriority)}
-                className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-unb-blue"
-              >
-                <option value="low">Baixa</option>
-                <option value="medium">Média</option>
-                <option value="high">Alta</option>
-                <option value="critical">Crítica (bloqueia uso)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Assunto / Título *
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Botão de filtro não abre no celular"
-              className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-unb-blue"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Descrição detalhada (cole prints aqui com Ctrl+V) *
-            </label>
-            <textarea
-              required
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descreva o que aconteceu, o que deveria acontecer ou a mudança desejada..."
-              className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-unb-blue resize-y"
-            />
-          </div>
-
-          {/* Área de Upload / Drag-and-Drop de Prints e Arquivos */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
+          {/* Campo único de texto (aceita Ctrl+V e Ctrl+Enter) */}
+          <textarea
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                submitMessage();
+              }
             }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              addFiles(e.dataTransfer.files);
-            }}
-            className={`rounded-xl border-2 border-dashed p-3 text-center transition-all ${
-              isDragging
-                ? "border-unb-blue bg-sky-50"
-                : "border-slate-300 bg-white hover:border-slate-400"
-            }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.json,.zip"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="flex items-center gap-2 text-slate-600">
-                <ImagePlus className="w-4 h-4 text-unb-blue" />
-                <Paperclip className="w-4 h-4 text-unb-green" />
-              </div>
-              <p className="text-[11px] font-semibold text-slate-600">
-                Arraste prints/arquivos, cole com <kbd className="px-1 bg-slate-100 rounded border border-slate-200 font-mono">Ctrl+V</kbd> ou{" "}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-unb-blue font-extrabold underline hover:text-unb-green"
-                >
-                  clique para anexar
-                </button>
-              </p>
-              <button
-                type="button"
-                onClick={handleCaptureScreen}
-                className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all"
-              >
-                <Camera className="w-3.5 h-3.5 text-unb-blue" />
-                Capturar Tela Agora
-              </button>
-              <p className="text-[10px] text-slate-400">
-                PNG, JPG, PDF, Planilhas (XLSX/CSV), TXT/JSON (até 8 anexos)
-              </p>
-            </div>
-          </div>
+            placeholder="Descreva o que aconteceu ou o que quer mudar... (Cole prints com Ctrl+V ou arraste arquivos aqui)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-unb-blue resize-y"
+          />
 
-          {/* Pré-visualização de Anexos Pendentes */}
+          {/* Pré-visualização compacta dos anexos */}
           {pendingFiles.length > 0 && (
-            <div className="grid grid-cols-2 gap-2">
-              {pendingFiles.map((file, idx) => {
-                const isImg = Boolean(previewUrls[idx]);
-                return (
-                  <div
-                    key={`${file.name}-${idx}`}
-                    className="relative group rounded-xl border border-slate-200 bg-white p-2 flex items-center gap-2"
-                  >
-                    {isImg ? (
-                      <img
-                        src={previewUrls[idx]}
-                        alt={file.name}
-                        className="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate-100"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5 text-slate-500" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-bold text-slate-800 truncate">
-                        {file.name}
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {formatBytes(file.size)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="Remover anexo"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+            <div className="flex flex-wrap gap-2">
+              {pendingFiles.map((file, idx) => (
+                <div
+                  key={`${file.name}-${idx}`}
+                  className="relative group rounded-xl border border-slate-200 bg-white p-1.5 flex items-center gap-2 pr-7"
+                >
+                  {previewUrls[idx] ? (
+                    <img
+                      src={previewUrls[idx]}
+                      alt={file.name}
+                      className="w-9 h-9 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <FileText className="w-5 h-5 text-slate-500 ml-1 shrink-0" />
+                  )}
+                  <div className="max-w-[110px]">
+                    <p className="text-[10px] font-bold text-slate-800 truncate">
+                      {file.name}
+                    </p>
+                    <p className="text-[9px] text-slate-400">
+                      {formatBytes(file.size)}
+                    </p>
                   </div>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="absolute right-1 top-1 p-1 rounded-md text-slate-400 hover:text-rose-600"
+                    title="Remover"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={includeContext}
-              onChange={(e) => setIncludeContext(e.target.checked)}
-              className="rounded border-slate-300 text-unb-blue focus:ring-unb-blue"
-            />
-            Incluir contexto automático da tela (filtros, busca e resolução)
-          </label>
+          {/* Barra de Ações Direta */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.json,.zip"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleCaptureScreen}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all"
+                title="Tirar print da tela agora"
+              >
+                <Camera className="w-3.5 h-3.5 text-unb-blue" />
+                <span>Print</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all"
+                title="Anexar foto ou arquivo"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-unb-green" />
+                <span>Anexar</span>
+              </button>
+            </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-unb-blue hover:bg-slate-900 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition-all"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Enviando...
-              </>
-            ) : (
-              <>
-                <Upload className="w-4 h-4" />
-                Enviar ao Desenvolvedor
-              </>
-            )}
-          </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-unb-blue hover:bg-slate-900 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition-all"
+            >
+              {isSubmitting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              <span>{isSubmitting ? "Enviando..." : "Enviar"}</span>
+            </button>
+          </div>
         </form>
 
-        {/* Coluna Direita: Histórico e Comunicação Contínua */}
+        {/* Lista de Acompanhamento e Reteste */}
         <div className="lg:col-span-7 space-y-3">
           {readyForRetestCount > 0 && (
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs text-emerald-950">
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>
-                  <strong>{readyForRetestCount} demanda(s) corrigida(s)</strong> aguardando seu teste! Teste novamente e confirme se ficou tudo certo.
-                </span>
-              </div>
+                {readyForRetestCount} correção(ões) pronta(s) para você testar!
+              </span>
               <button
                 type="button"
                 onClick={() => setStatusFilter("resolved")}
-                className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-all"
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold"
               >
-                Ver Pronto p/ Teste
+                Ver agora
               </button>
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Acompanhamento de Relatos ({filteredMessages.length})
-            </h3>
             <div className="flex items-center gap-1 flex-wrap">
               {(
                 [
-                  { id: "all", label: "Todos" },
-                  { id: "open", label: "Abertos" },
-                  { id: "in_progress", label: "Em Correção" },
-                  { id: "resolved", label: "Pronto p/ Teste" },
+                  { id: "all", label: `Todos (${messages.length})` },
+                  { id: "pending", label: "Em aberto" },
+                  { id: "resolved", label: "Pronto p/ testar" },
                   { id: "approved", label: "Aprovados" },
                 ] as const
               ).map((f) => (
@@ -810,75 +689,47 @@ export function DevFeedbackPanel({
           </div>
 
           {filteredMessages.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center space-y-2">
-              <MessageSquarePlus className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-700">
-                Nenhuma mensagem nesta visualização
-              </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Use o formulário ao lado para enviar bugs, prints de tela, planilhas ou sugestões de melhoria. Tudo fica registrado aqui para corrigirmos juntos.
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center">
+              <p className="text-xs font-semibold text-slate-500">
+                Nenhuma mensagem nesta lista ainda.
               </p>
             </div>
           ) : (
-            <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
               {filteredMessages.map((msg) => {
-                const cat = CATEGORY_META[msg.category];
-                const pri = PRIORITY_META[msg.priority];
-                const st = STATUS_META[msg.status];
-                const CatIcon = cat.icon;
+                const cat = CATEGORY_MAP[msg.category] || CATEGORY_MAP.bug;
+                const st = STATUS_META[msg.status] || STATUS_META.open;
                 const draft = replyDrafts[msg.id] || "";
 
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3 shadow-sm"
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-bold text-slate-400">
-                            {msg.id}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${cat.badge}`}
-                          >
-                            <CatIcon className="w-3 h-3" />
-                            {cat.label}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pri.badge}`}
-                          >
-                            {pri.label}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.badge}`}
-                          >
-                            {st.label}
-                          </span>
-                        </div>
-                        <h4 className="text-sm font-extrabold text-slate-900">
-                          {msg.title}
-                        </h4>
-                        <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                          <Clock className="w-3 h-3" />
-                          <span>
-                            <strong>{msg.senderName}</strong> ({msg.senderRole}) •{" "}
-                            {new Date(msg.createdAt).toLocaleString("pt-BR")}
-                          </span>
-                        </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.badge}`}
+                        >
+                          {st.label}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cat.badge}`}
+                        >
+                          {cat.label}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          <strong>{msg.senderName}</strong> •{" "}
+                          {new Date(msg.createdAt).toLocaleString("pt-BR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyForAI(msg)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all"
-                          title="Copiar relato formatado para colar no chat com a IA"
-                        >
-                          <ClipboardCopy className="w-3 h-3" />
-                          Copiar p/ IA
-                        </button>
-
+                      <div className="flex items-center gap-1">
                         {isTechnicianMode && (
                           <>
                             {(msg.status === "open" ||
@@ -891,11 +742,10 @@ export function DevFeedbackPanel({
                                   );
                                   setResolveNote("");
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all"
-                                title="Marcar como corrigido para o usuário testar"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
-                                Marcar Corrigido
+                                Corrigido
                               </button>
                             )}
                             <select
@@ -906,145 +756,32 @@ export function DevFeedbackPanel({
                                   e.target.value as DevFeedbackStatus
                                 )
                               }
-                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 focus:outline-none focus:border-unb-blue"
-                              aria-label="Alterar status do relato"
+                              className="px-1.5 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-700"
+                              aria-label="Status"
                             >
-                              <option value="open">Aberto / Em Análise</option>
-                              <option value="in_progress">Em Correção</option>
-                              <option value="resolved">
-                                Corrigido — Pronto p/ Teste
-                              </option>
-                              <option value="approved">
-                                Testado e Aprovado
-                              </option>
+                              <option value="open">Em aberto</option>
+                              <option value="in_progress">Em correção</option>
+                              <option value="resolved">Corrigido — Testar</option>
+                              <option value="approved">Aprovado</option>
                               <option value="wont_fix">Arquivado</option>
                             </select>
                           </>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleCopyForAI(msg)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          title="Copiar para IA"
+                        >
+                          <ClipboardCopy className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
-                    <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-100">
+                    <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
                       {msg.description}
                     </p>
 
-                    {msg.pageContext && (
-                      <p className="text-[10px] font-mono text-slate-400 truncate">
-                        Contexto: {msg.pageContext}
-                      </p>
-                    )}
-
-                    {/* Painel Rápido do Desenvolvedor: Publicar Correção */}
-                    {isTechnicianMode && resolvingId === msg.id && (
-                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2">
-                        <p className="text-[11px] font-extrabold text-emerald-900">
-                          Publicar correção para o usuário testar:
-                        </p>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            value={resolveNote}
-                            onChange={(e) => setResolveNote(e.target.value)}
-                            placeholder="O que foi corrigido/implementado? (opcional)"
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await onUpdateStatus(msg.id, "resolved");
-                              await onAddReply(msg.id, {
-                                author: "Equipe Dev / Técnica",
-                                role: "developer",
-                                message: resolveNote.trim()
-                                  ? `🔧 Corrigido e publicado: ${resolveNote.trim()}`
-                                  : "🔧 Demanda corrigida e publicada! Por favor, teste novamente e confirme se ficou tudo certo.",
-                              });
-                              setResolvingId(null);
-                              setResolveNote("");
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
-                          >
-                            Confirmar Correção
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Caixa de Reteste para o Usuário Remoto quando status === 'resolved' */}
-                    {msg.status === "resolved" && (
-                      <div className="rounded-xl bg-emerald-50/90 border border-emerald-300 p-3 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>
-                              Demanda corrigida! Teste novamente e nos dê seu retorno:
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onUpdateStatus(msg.id, "approved");
-                                await onAddReply(msg.id, {
-                                  author: senderName.trim() || "Testador Remoto",
-                                  role: "tester",
-                                  message: "✅ Testei novamente e está aprovado!",
-                                });
-                                onNotify("Que ótimo! Demanda marcada como Testada e Aprovada.");
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-all"
-                            >
-                              Testei, está aprovado!
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReopeningId(
-                                  reopeningId === msg.id ? null : msg.id
-                                );
-                                setReopenNote("");
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-extrabold transition-all"
-                            >
-                              Ainda precisa de ajuste
-                            </button>
-                          </div>
-                        </div>
-
-                        {reopeningId === msg.id && (
-                          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                            <input
-                              type="text"
-                              value={reopenNote}
-                              onChange={(e) => setReopenNote(e.target.value)}
-                              placeholder="Descreva o que ainda precisa ajustar..."
-                              className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-xs text-slate-800 focus:outline-none focus:border-amber-500"
-                            />
-                            <button
-                              type="button"
-                              disabled={!reopenNote.trim()}
-                              onClick={async () => {
-                                if (!reopenNote.trim()) return;
-                                await onAddReply(msg.id, {
-                                  author: senderName.trim() || "Testador Remoto",
-                                  role: "tester",
-                                  message: `🔄 Reteste — precisa de novo ajuste: ${reopenNote.trim()}`,
-                                });
-                                await onUpdateStatus(msg.id, "open");
-                                setReopeningId(null);
-                                setReopenNote("");
-                                onNotify("Demanda reaberta para novo ajuste da equipe!");
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-extrabold"
-                            >
-                              Reabrir p/ Ajuste
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Anexos (Prints e Arquivos) */}
                     {msg.attachments.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {msg.attachments.map((att) =>
@@ -1055,8 +792,7 @@ export function DevFeedbackPanel({
                               onClick={() =>
                                 setLightboxImage({ url: att.url, name: att.name })
                               }
-                              className="group relative rounded-xl overflow-hidden border border-slate-200 w-24 h-20 bg-slate-100"
-                              title={`Ampliar ${att.name}`}
+                              className="group relative rounded-xl overflow-hidden border border-slate-200 w-20 h-16 bg-slate-100"
                             >
                               <img
                                 src={att.url}
@@ -1074,14 +810,11 @@ export function DevFeedbackPanel({
                               download={att.name}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
                             >
-                              <FileText className="w-4 h-4 text-unb-blue shrink-0" />
-                              <span className="max-w-[160px] truncate">
+                              <FileText className="w-3.5 h-3.5 text-unb-blue" />
+                              <span className="max-w-[140px] truncate">
                                 {att.name}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                {formatBytes(att.size)}
                               </span>
                             </a>
                           )
@@ -1089,86 +822,179 @@ export function DevFeedbackPanel({
                       </div>
                     )}
 
-                    {/* Thread de Respostas */}
-                    <div className="pt-2 border-t border-slate-100 space-y-2">
-                      {msg.replies.map((rep) => (
-                        <div
-                          key={rep.id}
-                          className={`rounded-xl px-3 py-2 text-xs ${
-                            rep.role === "developer"
-                              ? "bg-emerald-50 border border-emerald-200 text-emerald-950"
-                              : "bg-slate-100 text-slate-800"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 mb-0.5">
-                            <span className="font-extrabold text-[11px] flex items-center gap-1">
-                              {rep.role === "developer" && (
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              )}
-                              {rep.author}
-                              <span className="font-semibold opacity-70">
-                                ({rep.role === "developer" ? "Desenvolvedor" : "Testador"})
-                              </span>
-                            </span>
-                            <span className="text-[10px] opacity-60">
-                              {new Date(rep.createdAt).toLocaleString("pt-BR")}
-                            </span>
-                          </div>
-                          <p className="whitespace-pre-wrap">{rep.message}</p>
-                        </div>
-                      ))}
-
-                      <div className="flex items-center gap-2">
+                    {/* Ação do Dev: publicar correção */}
+                    {isTechnicianMode && resolvingId === msg.id && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
-                          value={draft}
-                          onChange={(e) =>
-                            setReplyDrafts((prev) => ({
-                              ...prev,
-                              [msg.id]: e.target.value,
-                            }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && draft.trim()) {
-                              e.preventDefault();
-                              onAddReply(msg.id, {
-                                author: isTechnicianMode
-                                  ? "Equipe Dev / Técnica"
-                                  : senderName.trim() || "Testador Remoto",
-                                role: isTechnicianMode ? "developer" : "tester",
-                                message: draft.trim(),
-                              });
-                              setReplyDrafts((prev) => ({ ...prev, [msg.id]: "" }));
-                            }
-                          }}
-                          placeholder={
-                            isTechnicianMode
-                              ? "Responder como Desenvolvedor / Técnica..."
-                              : "Adicionar comentário ou retorno do teste..."
-                          }
-                          className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-unb-blue"
+                          value={resolveNote}
+                          onChange={(e) => setResolveNote(e.target.value)}
+                          placeholder="Resumo do que foi corrigido (opcional)"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs focus:outline-none"
                         />
                         <button
                           type="button"
-                          disabled={!draft.trim()}
-                          onClick={() => {
-                            if (!draft.trim()) return;
-                            onAddReply(msg.id, {
-                              author: isTechnicianMode
-                                ? "Equipe Dev / Técnica"
-                                : senderName.trim() || "Testador Remoto",
-                              role: isTechnicianMode ? "developer" : "tester",
-                              message: draft.trim(),
+                          onClick={async () => {
+                            await onUpdateStatus(msg.id, "resolved");
+                            await onAddReply(msg.id, {
+                              author: "Dev / Técnica",
+                              role: "developer",
+                              message: resolveNote.trim()
+                                ? `🔧 Corrigido: ${resolveNote.trim()}`
+                                : "🔧 Corrigido! Pode testar novamente.",
                             });
-                            setReplyDrafts((prev) => ({ ...prev, [msg.id]: "" }));
+                            setResolvingId(null);
+                            setResolveNote("");
                           }}
-                          className="p-2 rounded-xl bg-slate-900 hover:bg-unb-blue disabled:opacity-40 text-white transition-all"
-                          title="Enviar resposta"
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold"
                         >
-                          <Send className="w-3.5 h-3.5" />
+                          Publicar
                         </button>
                       </div>
-                    </div>
+                    )}
+
+                    {/* Ação do Testador: aprovar ou pedir ajuste */}
+                    {msg.status === "resolved" && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-900">
+                            Corrigido! Testou e funcionou?
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateStatus(msg.id, "approved");
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador",
+                                  role: "tester",
+                                  message: "✅ Testado e aprovado!",
+                                });
+                                onNotify("Marcado como aprovado!");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold"
+                            >
+                              Sim, ficou ótimo!
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReopeningId(
+                                  reopeningId === msg.id ? null : msg.id
+                                );
+                                setReopenNote("");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-extrabold"
+                            >
+                              Precisa ajustar
+                            </button>
+                          </div>
+                        </div>
+
+                        {reopeningId === msg.id && (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={reopenNote}
+                              onChange={(e) => setReopenNote(e.target.value)}
+                              placeholder="O que ainda faltou ajustar?"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-xs focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={!reopenNote.trim()}
+                              onClick={async () => {
+                                if (!reopenNote.trim()) return;
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador",
+                                  role: "tester",
+                                  message: `🔄 Novo ajuste: ${reopenNote.trim()}`,
+                                });
+                                await onUpdateStatus(msg.id, "open");
+                                setReopeningId(null);
+                                setReopenNote("");
+                                onNotify("Reaberto para novo ajuste!");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-amber-600 disabled:opacity-50 text-white text-xs font-extrabold"
+                            >
+                              Reabrir
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Respostas */}
+                    {(msg.replies.length > 0 || isTechnicianMode) && (
+                      <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
+                        {msg.replies.map((rep) => (
+                          <div
+                            key={rep.id}
+                            className={`rounded-xl px-2.5 py-1.5 text-xs ${
+                              rep.role === "developer"
+                                ? "bg-emerald-50 text-emerald-950"
+                                : "bg-slate-100 text-slate-800"
+                            }`}
+                          >
+                            <strong className="text-[11px]">{rep.author}: </strong>
+                            <span>{rep.message}</span>
+                          </div>
+                        ))}
+
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={draft}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [msg.id]: e.target.value,
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && draft.trim()) {
+                                e.preventDefault();
+                                onAddReply(msg.id, {
+                                  author: isTechnicianMode
+                                    ? "Dev / Técnica"
+                                    : senderName.trim() || "Testador",
+                                  role: isTechnicianMode ? "developer" : "tester",
+                                  message: draft.trim(),
+                                });
+                                setReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [msg.id]: "",
+                                }));
+                              }
+                            }}
+                            placeholder="Responder..."
+                            className="flex-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={!draft.trim()}
+                            onClick={() => {
+                              if (!draft.trim()) return;
+                              onAddReply(msg.id, {
+                                author: isTechnicianMode
+                                  ? "Dev / Técnica"
+                                  : senderName.trim() || "Testador",
+                                role: isTechnicianMode ? "developer" : "tester",
+                                message: draft.trim(),
+                              });
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [msg.id]: "",
+                              }));
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-900 disabled:opacity-30 text-white"
+                            title="Enviar resposta"
+                          >
+                            <Send className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1187,7 +1013,7 @@ export function DevFeedbackPanel({
             onClick={(e) => e.stopPropagation()}
             className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between px-4 py-2.5 bg-slate-900 text-white text-xs font-bold">
+            <div className="flex items-center justify-between px-4 py-2 bg-slate-900 text-white text-xs font-bold">
               <span className="truncate">{lightboxImage.name}</span>
               <button
                 type="button"
