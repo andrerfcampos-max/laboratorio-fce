@@ -90,14 +90,21 @@ const STATUS_META: Record<
   DevFeedbackStatus,
   { label: string; badge: string }
 > = {
-  open: { label: "Aberto", badge: "bg-amber-100 text-amber-800 border-amber-200" },
+  open: {
+    label: "Aberto / Em Análise",
+    badge: "bg-amber-100 text-amber-800 border-amber-200",
+  },
   in_progress: {
-    label: "Em Andamento",
+    label: "Em Correção",
     badge: "bg-sky-100 text-sky-800 border-sky-200",
   },
   resolved: {
-    label: "Resolvido",
-    badge: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    label: "Corrigido — Pronto p/ Teste",
+    badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  },
+  approved: {
+    label: "Testado e Aprovado",
+    badge: "bg-emerald-600 text-white border-emerald-600",
   },
   wont_fix: {
     label: "Arquivado",
@@ -194,6 +201,10 @@ export function DevFeedbackPanel({
 
   const [statusFilter, setStatusFilter] = useState<"all" | DevFeedbackStatus>("all");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [resolveNote, setResolveNote] = useState("");
+  const [reopeningId, setReopeningId] = useState<string | null>(null);
+  const [reopenNote, setReopenNote] = useState("");
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -384,6 +395,9 @@ export function DevFeedbackPanel({
 
   const openCount = messages.filter(
     (m) => m.status === "open" || m.status === "in_progress"
+  ).length;
+  const readyForRetestCount = messages.filter(
+    (m) => m.status === "resolved"
   ).length;
 
   return (
@@ -695,6 +709,24 @@ export function DevFeedbackPanel({
 
         {/* Coluna Direita: Histórico e Comunicação Contínua */}
         <div className="lg:col-span-7 space-y-3">
+          {readyForRetestCount > 0 && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-emerald-950">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>{readyForRetestCount} demanda(s) corrigida(s)</strong> aguardando seu teste! Teste novamente e confirme se ficou tudo certo.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("resolved")}
+                className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-all"
+              >
+                Ver Pronto p/ Teste
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-slate-900">
               Acompanhamento de Relatos ({filteredMessages.length})
@@ -704,8 +736,9 @@ export function DevFeedbackPanel({
                 [
                   { id: "all", label: "Todos" },
                   { id: "open", label: "Abertos" },
-                  { id: "in_progress", label: "Em Andamento" },
-                  { id: "resolved", label: "Resolvidos" },
+                  { id: "in_progress", label: "Em Correção" },
+                  { id: "resolved", label: "Pronto p/ Teste" },
+                  { id: "approved", label: "Aprovados" },
                 ] as const
               ).map((f) => (
                 <button
@@ -795,19 +828,46 @@ export function DevFeedbackPanel({
                         </button>
 
                         {isTechnicianMode && (
-                          <select
-                            value={msg.status}
-                            onChange={(e) =>
-                              onUpdateStatus(msg.id, e.target.value as DevFeedbackStatus)
-                            }
-                            className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 focus:outline-none focus:border-unb-blue"
-                            aria-label="Alterar status do relato"
-                          >
-                            <option value="open">Aberto</option>
-                            <option value="in_progress">Em Andamento</option>
-                            <option value="resolved">Resolvido</option>
-                            <option value="wont_fix">Arquivado</option>
-                          </select>
+                          <>
+                            {(msg.status === "open" ||
+                              msg.status === "in_progress") && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResolvingId(
+                                    resolvingId === msg.id ? null : msg.id
+                                  );
+                                  setResolveNote("");
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all"
+                                title="Marcar como corrigido para o usuário testar"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Marcar Corrigido
+                              </button>
+                            )}
+                            <select
+                              value={msg.status}
+                              onChange={(e) =>
+                                onUpdateStatus(
+                                  msg.id,
+                                  e.target.value as DevFeedbackStatus
+                                )
+                              }
+                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 focus:outline-none focus:border-unb-blue"
+                              aria-label="Alterar status do relato"
+                            >
+                              <option value="open">Aberto / Em Análise</option>
+                              <option value="in_progress">Em Correção</option>
+                              <option value="resolved">
+                                Corrigido — Pronto p/ Teste
+                              </option>
+                              <option value="approved">
+                                Testado e Aprovado
+                              </option>
+                              <option value="wont_fix">Arquivado</option>
+                            </select>
+                          </>
                         )}
                       </div>
                     </div>
@@ -820,6 +880,116 @@ export function DevFeedbackPanel({
                       <p className="text-[10px] font-mono text-slate-400 truncate">
                         Contexto: {msg.pageContext}
                       </p>
+                    )}
+
+                    {/* Painel Rápido do Desenvolvedor: Publicar Correção */}
+                    {isTechnicianMode && resolvingId === msg.id && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2">
+                        <p className="text-[11px] font-extrabold text-emerald-900">
+                          Publicar correção para o usuário testar:
+                        </p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={resolveNote}
+                            onChange={(e) => setResolveNote(e.target.value)}
+                            placeholder="O que foi corrigido/implementado? (opcional)"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onUpdateStatus(msg.id, "resolved");
+                              await onAddReply(msg.id, {
+                                author: "Equipe Dev / Técnica",
+                                role: "developer",
+                                message: resolveNote.trim()
+                                  ? `🔧 Corrigido e publicado: ${resolveNote.trim()}`
+                                  : "🔧 Demanda corrigida e publicada! Por favor, teste novamente e confirme se ficou tudo certo.",
+                              });
+                              setResolvingId(null);
+                              setResolveNote("");
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                          >
+                            Confirmar Correção
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Caixa de Reteste para o Usuário Remoto quando status === 'resolved' */}
+                    {msg.status === "resolved" && (
+                      <div className="rounded-xl bg-emerald-50/90 border border-emerald-300 p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              Demanda corrigida! Teste novamente e nos dê seu retorno:
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateStatus(msg.id, "approved");
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador Remoto",
+                                  role: "tester",
+                                  message: "✅ Testei novamente e está aprovado!",
+                                });
+                                onNotify("Que ótimo! Demanda marcada como Testada e Aprovada.");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-all"
+                            >
+                              Testei, está aprovado!
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReopeningId(
+                                  reopeningId === msg.id ? null : msg.id
+                                );
+                                setReopenNote("");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-extrabold transition-all"
+                            >
+                              Ainda precisa de ajuste
+                            </button>
+                          </div>
+                        </div>
+
+                        {reopeningId === msg.id && (
+                          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={reopenNote}
+                              onChange={(e) => setReopenNote(e.target.value)}
+                              placeholder="Descreva o que ainda precisa ajustar..."
+                              className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-xs text-slate-800 focus:outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={!reopenNote.trim()}
+                              onClick={async () => {
+                                if (!reopenNote.trim()) return;
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador Remoto",
+                                  role: "tester",
+                                  message: `🔄 Reteste — precisa de novo ajuste: ${reopenNote.trim()}`,
+                                });
+                                await onUpdateStatus(msg.id, "open");
+                                setReopeningId(null);
+                                setReopenNote("");
+                                onNotify("Demanda reaberta para novo ajuste da equipe!");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-extrabold"
+                            >
+                              Reabrir p/ Ajuste
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {/* Anexos (Prints e Arquivos) */}

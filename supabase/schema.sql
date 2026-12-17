@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS public.dev_feedback (
   title TEXT NOT NULL,
   category TEXT NOT NULL CHECK (category IN ('bug', 'improvement', 'data_correction', 'question')),
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
-  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'wont_fix')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'approved', 'wont_fix')),
   description TEXT NOT NULL,
   sender_name TEXT NOT NULL DEFAULT 'Testador Remoto',
   sender_role TEXT NOT NULL DEFAULT 'Equipe / Usuário',

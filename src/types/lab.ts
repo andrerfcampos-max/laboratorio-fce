@@ -96,6 +96,7 @@ export type DevFeedbackStatus =
   | "open"
   | "in_progress"
   | "resolved"
+  | "approved"
   | "wont_fix";
 
 export interface DevFeedbackAttachment {
