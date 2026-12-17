@@ -112,3 +112,10 @@ USING (bucket_id = 'dev-feedback-files');
 CREATE POLICY "Upload publico de anexos feedback"
 ON storage.objects FOR INSERT
 WITH CHECK (bucket_id = 'dev-feedback-files');
+
+-- 7. Permissões explícitas de tabela para roles anon e authenticated
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON public.locations, public.lab_items TO anon, authenticated;
+GRANT SELECT, INSERT ON public.lab_alerts TO anon, authenticated;
+GRANT ALL ON public.locations, public.lab_items, public.lab_alerts TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.dev_feedback TO anon, authenticated;
