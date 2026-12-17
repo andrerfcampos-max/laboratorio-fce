@@ -57,7 +57,7 @@ export function QRLabelCenterModal({
   const origin =
     typeof window !== "undefined"
       ? window.location.origin
-      : "https://lab-fce-unb.vercel.app";
+      : "https://lab-alimentos-fce.vercel.app";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm">

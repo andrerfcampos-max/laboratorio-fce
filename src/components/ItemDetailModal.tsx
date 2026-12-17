@@ -43,7 +43,7 @@ export function ItemDetailModal({
   const shareUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}?item=${encodeURIComponent(item.code)}`
-      : `https://lab-fce-unb.vercel.app?item=${item.code}`;
+      : `https://lab-alimentos-fce.vercel.app?item=${item.code}`;
 
   const handleCopy = () => {
     if (typeof navigator !== "undefined") {
