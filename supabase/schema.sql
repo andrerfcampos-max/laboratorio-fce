@@ -74,3 +74,41 @@ CREATE POLICY "Gestao autenticada de enderecos" ON public.locations FOR ALL USIN
 CREATE POLICY "Gestao autenticada de itens" ON public.lab_items FOR ALL USING (auth.role() = 'authenticated');
 CREATE POLICY "Gestao autenticada de alertas" ON public.lab_alerts FOR UPDATE USING (auth.role() = 'authenticated');
 CREATE POLICY "Exclusao autenticada de alertas" ON public.lab_alerts FOR DELETE USING (auth.role() = 'authenticated');
+
+-- 5. Tabela de Mensagens ao Desenvolvedor (Feedback contínuo com prints e arquivos)
+CREATE TABLE IF NOT EXISTS public.dev_feedback (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('bug', 'improvement', 'data_correction', 'question')),
+  priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'wont_fix')),
+  description TEXT NOT NULL,
+  sender_name TEXT NOT NULL DEFAULT 'Testador Remoto',
+  sender_role TEXT NOT NULL DEFAULT 'Equipe / Usuário',
+  page_context TEXT,
+  attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  replies JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.dev_feedback ENABLE ROW LEVEL SECURITY;
+
+-- Testadores remotos podem ler, enviar novos relatos e responder/atualizar acompanhamento
+CREATE POLICY "Leitura publica de feedback" ON public.dev_feedback FOR SELECT USING (true);
+CREATE POLICY "Envio publico de feedback" ON public.dev_feedback FOR INSERT WITH CHECK (true);
+CREATE POLICY "Atualizacao publica de feedback" ON public.dev_feedback FOR UPDATE USING (true);
+
+-- 6. Bucket de Storage para Prints e Arquivos do Feedback
+-- Execute também no SQL Editor do Supabase para habilitar anexos em nuvem:
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('dev-feedback-files', 'dev-feedback-files', true)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE POLICY "Leitura publica de anexos feedback"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'dev-feedback-files');
+
+CREATE POLICY "Upload publico de anexos feedback"
+ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'dev-feedback-files');

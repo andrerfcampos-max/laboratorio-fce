@@ -9,12 +9,15 @@ import {
   MAP_ZONES,
 } from "@/data/seedData";
 import {
+  DevFeedbackMessage,
+  DevFeedbackStatus,
   ItemCategory,
   LabAlert,
   LabItem,
   LabLocation,
   PracticalKit,
 } from "@/types/lab";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { normalizeText } from "@/lib/utils";
 import { LabFloorPlan } from "@/components/LabFloorPlan";
 import { ItemCard } from "@/components/ItemCard";
@@ -24,6 +27,7 @@ import { QuickAlertModal } from "@/components/QuickAlertModal";
 import { ItemFormModal } from "@/components/ItemFormModal";
 import { PracticalKitsSection } from "@/components/PracticalKitsSection";
 import { TechnicianPanel } from "@/components/TechnicianPanel";
+import { DevFeedbackPanel } from "@/components/DevFeedbackPanel";
 import {
   Search,
   FlaskConical,
@@ -41,10 +45,12 @@ import {
   CheckCircle2,
   SlidersHorizontal,
   Award,
+  MessageSquarePlus,
 } from "lucide-react";
 
 const STORAGE_ITEMS_KEY = "fce_unb_lab_items_v1";
 const STORAGE_ALERTS_KEY = "fce_unb_lab_alerts_v1";
+const STORAGE_DEV_FEEDBACK_KEY = "fce_unb_lab_dev_feedback_v1";
 
 type QuickFilter =
   | "all"
@@ -73,7 +79,9 @@ export default function LabSystemPage() {
   // Painéis Visuais
   const [showFloorPlan, setShowFloorPlan] = useState(true);
   const [showPracticalKits, setShowPracticalKits] = useState(false);
+  const [showDevFeedback, setShowDevFeedback] = useState(false);
   const [isTechnicianMode, setIsTechnicianMode] = useState(false);
+  const [devFeedbacks, setDevFeedbacks] = useState<DevFeedbackMessage[]>([]);
 
   // Modais e Destaques
   const [detailItem, setDetailItem] = useState<LabItem | null>(null);
@@ -114,11 +122,59 @@ export default function LabSystemPage() {
           setAlerts(parsedAlerts);
         }
       }
+      const savedFeedbacks = localStorage.getItem(STORAGE_DEV_FEEDBACK_KEY);
+      if (savedFeedbacks) {
+        const parsedFeedbacks = JSON.parse(savedFeedbacks);
+        if (Array.isArray(parsedFeedbacks)) {
+          setDevFeedbacks(parsedFeedbacks);
+        }
+      }
     } catch {
       // ignora erro de storage privado
     }
     setHydrated(true);
   }, []);
+
+  // Sincronização inicial das mensagens ao desenvolvedor via Supabase (quando configurado)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+    (async () => {
+      const { data, error } = await supabase
+        .from("dev_feedback")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (!active || error || !data) return;
+      const mapped: DevFeedbackMessage[] = data.map((row) => ({
+        id: row.id,
+        title: row.title,
+        category: row.category,
+        priority: row.priority,
+        status: row.status,
+        description: row.description,
+        senderName: row.sender_name,
+        senderRole: row.sender_role,
+        pageContext: row.page_context || undefined,
+        attachments: Array.isArray(row.attachments) ? row.attachments : [],
+        replies: Array.isArray(row.replies) ? row.replies : [],
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+      setDevFeedbacks(mapped);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || isSupabaseConfigured) return;
+    try {
+      localStorage.setItem(STORAGE_DEV_FEEDBACK_KEY, JSON.stringify(devFeedbacks));
+    } catch {
+      // ignore
+    }
+  }, [devFeedbacks, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -532,7 +588,7 @@ export default function LabSystemPage() {
               )}
             </div>
 
-            {/* Botões de Alternância da Planta Baixa e Kits de Aula */}
+            {/* Botões de Alternância da Planta Baixa, Kits de Aula e Mensagem ao Dev */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setShowFloorPlan((v) => !v)}
@@ -556,6 +612,30 @@ export default function LabSystemPage() {
               >
                 <BookOpenCheck className="w-4 h-4" />
                 Kits de Aula
+              </button>
+
+              <button
+                onClick={() => setShowDevFeedback((v) => !v)}
+                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                  showDevFeedback
+                    ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }`}
+                title="Abrir aba de Mensagem ao Desenvolvedor"
+              >
+                <MessageSquarePlus className="w-4 h-4 text-emerald-500" />
+                <span>Msg. ao Dev</span>
+                {devFeedbacks.filter(
+                  (m) => m.status === "open" || m.status === "in_progress"
+                ).length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-500 text-white">
+                    {
+                      devFeedbacks.filter(
+                        (m) => m.status === "open" || m.status === "in_progress"
+                      ).length
+                    }
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -682,6 +762,89 @@ export default function LabSystemPage() {
                   }
                 }}
                 onResetDemoData={handleResetDemoData}
+              />
+            </motion.section>
+          )}
+        </AnimatePresence>
+
+        {/* Aba de Mensagem ao Desenvolvedor (Feedback Contínuo) */}
+        <AnimatePresence>
+          {showDevFeedback && (
+            <motion.section
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+            >
+              <DevFeedbackPanel
+                messages={devFeedbacks}
+                isTechnicianMode={isTechnicianMode}
+                currentContextSummary={`Categoria: ${activeCategory} | Filtro: ${quickFilter} | Setor: ${selectedSector}${searchQuery ? ` | Busca: "${searchQuery}"` : ""}`}
+                onNotify={triggerToast}
+                onClose={() => setShowDevFeedback(false)}
+                onCreateMessage={async (newMsg) => {
+                  setDevFeedbacks((prev) => [newMsg, ...prev]);
+                  if (isSupabaseConfigured && supabase) {
+                    const { error } = await supabase.from("dev_feedback").insert({
+                      id: newMsg.id,
+                      title: newMsg.title,
+                      category: newMsg.category,
+                      priority: newMsg.priority,
+                      status: newMsg.status,
+                      description: newMsg.description,
+                      sender_name: newMsg.senderName,
+                      sender_role: newMsg.senderRole,
+                      page_context: newMsg.pageContext || null,
+                      attachments: newMsg.attachments,
+                      replies: newMsg.replies,
+                      created_at: newMsg.createdAt,
+                      updated_at: newMsg.updatedAt,
+                    });
+                    if (error) {
+                      triggerToast(
+                        "Salvo localmente, mas houve erro ao sincronizar com o Supabase."
+                      );
+                    }
+                  }
+                }}
+                onUpdateStatus={async (id, status: DevFeedbackStatus) => {
+                  const now = new Date().toISOString();
+                  setDevFeedbacks((prev) =>
+                    prev.map((m) =>
+                      m.id === id ? { ...m, status, updatedAt: now } : m
+                    )
+                  );
+                  if (isSupabaseConfigured && supabase) {
+                    await supabase
+                      .from("dev_feedback")
+                      .update({ status, updated_at: now })
+                      .eq("id", id);
+                  }
+                  triggerToast("Status do relato atualizado.");
+                }}
+                onAddReply={async (id, reply) => {
+                  const now = new Date().toISOString();
+                  const newReply = {
+                    id: `rep-${Date.now()}`,
+                    author: reply.author,
+                    role: reply.role,
+                    message: reply.message,
+                    createdAt: now,
+                  };
+                  let updatedReplies = [newReply];
+                  setDevFeedbacks((prev) =>
+                    prev.map((m) => {
+                      if (m.id !== id) return m;
+                      updatedReplies = [...m.replies, newReply];
+                      return { ...m, replies: updatedReplies, updatedAt: now };
+                    })
+                  );
+                  if (isSupabaseConfigured && supabase) {
+                    await supabase
+                      .from("dev_feedback")
+                      .update({ replies: updatedReplies, updated_at: now })
+                      .eq("id", id);
+                  }
+                }}
               />
             </motion.section>
           )}

@@ -83,3 +83,50 @@ export interface PracticalKit {
   description: string;
   itemCodes: string[];
 }
+
+export type DevFeedbackCategory =
+  | "bug"
+  | "improvement"
+  | "data_correction"
+  | "question";
+
+export type DevFeedbackPriority = "low" | "medium" | "high" | "critical";
+
+export type DevFeedbackStatus =
+  | "open"
+  | "in_progress"
+  | "resolved"
+  | "wont_fix";
+
+export interface DevFeedbackAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  kind: "image" | "file";
+}
+
+export interface DevFeedbackReply {
+  id: string;
+  author: string;
+  role: "tester" | "developer";
+  message: string;
+  createdAt: string;
+}
+
+export interface DevFeedbackMessage {
+  id: string;
+  title: string;
+  category: DevFeedbackCategory;
+  priority: DevFeedbackPriority;
+  status: DevFeedbackStatus;
+  description: string;
+  senderName: string;
+  senderRole: string;
+  pageContext?: string;
+  attachments: DevFeedbackAttachment[];
+  replies: DevFeedbackReply[];
+  createdAt: string;
+  updatedAt: string;
+}
