@@ -54,20 +54,29 @@
 
 /* Impressão limpa de etiquetas QR Code */
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
   }
-  #printable-qr-sheet,
-  #printable-qr-sheet * {
-    visibility: visible;
+  body > *:not(#printable-qr-sheet) {
+    display: none !important;
   }
   #printable-qr-sheet {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.75rem !important;
+    width: 100% !important;
     background: white !important;
     padding: 0 !important;
+    margin: 0 !important;
     box-shadow: none !important;
+  }
+  #printable-qr-sheet > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

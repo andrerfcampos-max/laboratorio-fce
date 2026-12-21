@@ -591,9 +591,16 @@ export default function LabSystemPage() {
             {/* Botões de Alternância da Planta Baixa, Kits de Aula e Mensagem ao Dev */}
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => setShowFloorPlan((v) => !v)}
+                onClick={() => {
+                  if (showDevFeedback) {
+                    setShowDevFeedback(false);
+                    setShowFloorPlan(true);
+                  } else {
+                    setShowFloorPlan((v) => !v);
+                  }
+                }}
                 className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                  showFloorPlan
+                  !showDevFeedback && showFloorPlan
                     ? "bg-unb-blue text-white border-unb-blue shadow-sm"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
@@ -603,9 +610,16 @@ export default function LabSystemPage() {
               </button>
 
               <button
-                onClick={() => setShowPracticalKits((v) => !v)}
+                onClick={() => {
+                  if (showDevFeedback) {
+                    setShowDevFeedback(false);
+                    setShowPracticalKits(true);
+                  } else {
+                    setShowPracticalKits((v) => !v);
+                  }
+                }}
                 className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                  showPracticalKits || activeKit
+                  !showDevFeedback && (showPracticalKits || activeKit)
                     ? "bg-unb-green text-white border-unb-green shadow-sm"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
@@ -735,7 +749,7 @@ export default function LabSystemPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Painel Exclusivo da Técnica (quando ativado) */}
         <AnimatePresence>
-          {isTechnicianMode && (
+          {!showDevFeedback && isTechnicianMode && (
             <motion.section
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -852,7 +866,7 @@ export default function LabSystemPage() {
 
         {/* Seção de Kits de Aulas Práticas (Docentes) */}
         <AnimatePresence>
-          {(showPracticalKits || activeKit) && (
+          {!showDevFeedback && (showPracticalKits || activeKit) && (
             <motion.section
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
@@ -869,7 +883,7 @@ export default function LabSystemPage() {
 
         {/* Seção Planta Baixa Interativa do Laboratório */}
         <AnimatePresence>
-          {showFloorPlan && (
+          {!showDevFeedback && showFloorPlan && (
             <motion.section
               ref={mapSectionRef}
               initial={{ opacity: 0, y: -8 }}
@@ -891,6 +905,7 @@ export default function LabSystemPage() {
         </AnimatePresence>
 
         {/* Cabeçalho de Resultados e Filtros Ativos */}
+        {!showDevFeedback && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -978,6 +993,7 @@ export default function LabSystemPage() {
             </div>
           )}
         </section>
+        )}
       </main>
 
       {/* =====================================================================

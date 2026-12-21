@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { LabItem, LabLocation } from "@/types/lab";
@@ -59,8 +60,47 @@ export function QRLabelCenterModal({
       ? window.location.origin
       : "https://lab-alimentos-fce.vercel.app";
 
+  const renderLabelCard = (item: LabItem) => {
+    const loc = locations.find((l) => l.id === item.locationId);
+    return (
+      <div
+        key={item.id}
+        className="bg-white rounded-xl border-2 border-slate-800 p-3 flex items-center gap-3 shadow-sm"
+      >
+        <div className="shrink-0 p-1 bg-white border border-slate-200 rounded">
+          <QRCodeSVG
+            value={`${origin}?item=${encodeURIComponent(item.code)}`}
+            size={64}
+            level="M"
+            fgColor="#003366"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1 border-b border-slate-200 pb-0.5 mb-1">
+            <span className="text-[9px] font-extrabold uppercase tracking-wider text-unb-green">
+              FCE/UnB • Tec. Alimentos
+            </span>
+            <span className="font-mono text-[10px] font-black text-unb-blue">
+              {item.code}
+            </span>
+          </div>
+          <div className="text-xs font-extrabold text-slate-900 truncate">
+            {item.name}
+          </div>
+          <div className="text-[10px] text-slate-600 truncate">
+            {item.presentation} • {item.chemicalNature}
+          </div>
+          <div className="mt-1 inline-block font-mono text-[10px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded">
+            END: {loc?.code || "N/D"}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+    <>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
       <motion.div
         initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -170,47 +210,8 @@ export function QRLabelCenterModal({
               Pré-visualização de Etiquetas Padronizadas (UnB / FCE)
             </div>
 
-            <div
-              id="printable-qr-sheet"
-              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-            >
-              {selectedItems.map((item) => {
-                const loc = locations.find((l) => l.id === item.locationId);
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-white rounded-xl border-2 border-slate-800 p-3 flex items-center gap-3 shadow-sm"
-                  >
-                    <div className="shrink-0 p-1 bg-white border border-slate-200 rounded">
-                      <QRCodeSVG
-                        value={`${origin}?item=${encodeURIComponent(item.code)}`}
-                        size={64}
-                        level="M"
-                        fgColor="#003366"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1 border-b border-slate-200 pb-0.5 mb-1">
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-unb-green">
-                          FCE/UnB • Tec. Alimentos
-                        </span>
-                        <span className="font-mono text-[10px] font-black text-unb-blue">
-                          {item.code}
-                        </span>
-                      </div>
-                      <div className="text-xs font-extrabold text-slate-900 truncate">
-                        {item.name}
-                      </div>
-                      <div className="text-[10px] text-slate-600 truncate">
-                        {item.presentation} • {item.chemicalNature}
-                      </div>
-                      <div className="mt-1 inline-block font-mono text-[10px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded">
-                        END: {loc?.code || "N/D"}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {selectedItems.map((item) => renderLabelCard(item))}
             </div>
 
             {selectedItems.length === 0 && (
@@ -222,5 +223,18 @@ export function QRLabelCenterModal({
         </div>
       </motion.div>
     </div>
+
+    {typeof document !== "undefined" &&
+      selectedItems.length > 0 &&
+      createPortal(
+        <div
+          id="printable-qr-sheet"
+          className="hidden print:grid grid-cols-2 gap-3"
+        >
+          {selectedItems.map((item) => renderLabelCard(item))}
+        </div>,
+        document.body
+      )}
+    </>
   );
 }

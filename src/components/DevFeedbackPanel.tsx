@@ -10,7 +10,6 @@ import {
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   Bug,
-  Camera,
   CheckCircle2,
   ClipboardCopy,
   Cloud,
@@ -238,44 +237,6 @@ export function DevFeedbackPanel({
     const list = Array.from(incoming);
     if (list.length === 0) return;
     setPendingFiles((prev) => [...prev, ...list].slice(0, 8));
-  };
-
-  const handleCaptureScreen = async () => {
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getDisplayMedia
-    ) {
-      onNotify("Cole o print com Ctrl+V ou anexe uma foto.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: "browser" } as MediaTrackConstraints,
-        audio: false,
-      });
-      const video = document.createElement("video");
-      video.srcObject = stream;
-      await video.play();
-
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || window.innerWidth;
-      canvas.height = video.videoHeight || window.innerHeight;
-      const ctx = canvas.getContext("2d");
-      if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      stream.getTracks().forEach((t) => t.stop());
-
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/png")
-      );
-      if (blob) {
-        addFiles([
-          new File([blob], `print-${Date.now()}.png`, { type: "image/png" }),
-        ]);
-        onNotify("Print anexado!");
-      }
-    } catch {
-      onNotify("Captura cancelada.");
-    }
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
@@ -609,15 +570,6 @@ export function DevFeedbackPanel({
                   e.target.value = "";
                 }}
               />
-              <button
-                type="button"
-                onClick={handleCaptureScreen}
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all"
-                title="Tirar print da tela agora"
-              >
-                <Camera className="w-3.5 h-3.5 text-unb-blue" />
-                <span>Print</span>
-              </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
