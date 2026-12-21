@@ -76,6 +76,7 @@ CREATE POLICY "Gestao autenticada de alertas" ON public.lab_alerts FOR UPDATE US
 CREATE POLICY "Exclusao autenticada de alertas" ON public.lab_alerts FOR DELETE USING (auth.role() = 'authenticated');
 
 -- 5. Tabela de Mensagens ao Desenvolvedor (Feedback contínuo com prints e arquivos)
+-- Nota: Cópia genérica e exportável deste módulo está em methodology/supabase/dev_feedback.sql
 CREATE TABLE IF NOT EXISTS public.dev_feedback (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
