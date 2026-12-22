@@ -15,6 +15,7 @@ import {
   PackageCheck,
   Layers,
   Pencil,
+  RefreshCw,
 } from "lucide-react";
 
 interface TechnicianPanelProps {
@@ -26,6 +27,8 @@ interface TechnicianPanelProps {
   onResolveAlert: (alertId: string) => void;
   onEditAlertItem: (itemId: string) => void;
   onResetDemoData: () => void;
+  onSyncSheets?: () => void;
+  isSyncingSheets?: boolean;
 }
 
 export function TechnicianPanel({
@@ -37,6 +40,8 @@ export function TechnicianPanel({
   onResolveAlert,
   onEditAlertItem,
   onResetDemoData,
+  onSyncSheets,
+  isSyncingSheets = false,
 }: TechnicianPanelProps) {
   const reagents = items.filter((i) => i.category === "reagent");
   const totalReagentFlasks = reagents.reduce((acc, r) => acc + r.quantity, 0);
@@ -148,6 +153,19 @@ export function TechnicianPanel({
             <Download className="w-4 h-4" />
             Exportar Excel (CSV)
           </button>
+          {onSyncSheets && (
+            <button
+              onClick={onSyncSheets}
+              disabled={isSyncingSheets}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-300/95 hover:bg-amber-200 text-slate-900 shadow-sm transition-all disabled:opacity-60"
+              title="Puxar atualizações em tempo real da planilha oficial do Google Sheets"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isSyncingSheets ? "animate-spin" : ""}`}
+              />
+              {isSyncingSheets ? "Sincronizando..." : "Sincronizar Planilha"}
+            </button>
+          )}
           <button
             onClick={onResetDemoData}
             className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-sky-100 transition-all"

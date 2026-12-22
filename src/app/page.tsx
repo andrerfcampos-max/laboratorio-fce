@@ -48,7 +48,8 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 
-const STORAGE_ITEMS_KEY = "fce_unb_lab_items_v1";
+const STORAGE_ITEMS_KEY = "fce_unb_lab_items_v2";
+const STORAGE_LOCATIONS_KEY = "fce_unb_lab_locations_v2";
 const STORAGE_ALERTS_KEY = "fce_unb_lab_alerts_v1";
 const STORAGE_DEV_FEEDBACK_KEY = "fce_unb_lab_dev_feedback_v1";
 
@@ -62,8 +63,9 @@ type QuickFilter =
 
 export default function LabSystemPage() {
   const [items, setItems] = useState<LabItem[]>(INITIAL_ITEMS);
-  const [locations] = useState<LabLocation[]>(INITIAL_LOCATIONS);
+  const [locations, setLocations] = useState<LabLocation[]>(INITIAL_LOCATIONS);
   const [alerts, setAlerts] = useState<LabAlert[]>(INITIAL_ALERTS);
+  const [isSyncingSheets, setIsSyncingSheets] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   // Busca e Filtros
@@ -113,6 +115,13 @@ export default function LabSystemPage() {
         const parsed = JSON.parse(savedItems);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setItems(parsed);
+        }
+      }
+      const savedLocations = localStorage.getItem(STORAGE_LOCATIONS_KEY);
+      if (savedLocations) {
+        const parsedLocs = JSON.parse(savedLocations);
+        if (Array.isArray(parsedLocs) && parsedLocs.length > 0) {
+          setLocations(parsedLocs);
         }
       }
       const savedAlerts = localStorage.getItem(STORAGE_ALERTS_KEY);
@@ -184,6 +193,15 @@ export default function LabSystemPage() {
       // ignore
     }
   }, [items, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_LOCATIONS_KEY, JSON.stringify(locations));
+    } catch {
+      // ignore
+    }
+  }, [locations, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -379,10 +397,40 @@ export default function LabSystemPage() {
 
   const handleResetDemoData = () => {
     setItems(INITIAL_ITEMS);
+    setLocations(INITIAL_LOCATIONS);
     setAlerts(INITIAL_ALERTS);
     localStorage.removeItem(STORAGE_ITEMS_KEY);
+    localStorage.removeItem(STORAGE_LOCATIONS_KEY);
     localStorage.removeItem(STORAGE_ALERTS_KEY);
-    triggerToast("Catálogo restaurado para a base original da FCE/UnB.");
+    triggerToast("Catálogo restaurado para a base oficial da FCE/UnB.");
+  };
+
+  const handleSyncSheets = async () => {
+    if (isSyncingSheets) return;
+    setIsSyncingSheets(true);
+    try {
+      const res = await fetch("/api/sync-sheets", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        triggerToast(
+          `Erro ao sincronizar planilha: ${data.error || "verifique as credenciais."}`
+        );
+        return;
+      }
+      if (Array.isArray(data.items) && data.items.length > 0) {
+        setItems(data.items);
+      }
+      if (Array.isArray(data.locations) && data.locations.length > 0) {
+        setLocations(data.locations);
+      }
+      triggerToast(
+        `Planilha sincronizada: ${data.stats?.reagentsCount ?? 0} reagentes (${data.stats?.reagentsFlasks ?? 0} frascos) e ${data.stats?.cabinetsCount ?? 0} armários!`
+      );
+    } catch {
+      triggerToast("Falha de rede ao sincronizar com a planilha oficial.");
+    } finally {
+      setIsSyncingSheets(false);
+    }
   };
 
   const clearAllFilters = () => {
@@ -776,6 +824,8 @@ export default function LabSystemPage() {
                   }
                 }}
                 onResetDemoData={handleResetDemoData}
+                onSyncSheets={handleSyncSheets}
+                isSyncingSheets={isSyncingSheets}
               />
             </motion.section>
           )}
