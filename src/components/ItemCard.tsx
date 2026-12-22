@@ -4,11 +4,9 @@ import React from "react";
 import { motion } from "framer-motion";
 import { LabItem, LabLocation } from "@/types/lab";
 import { GHSDiamond } from "./GHSBadge";
+import { STATUS_BADGE, CATEGORY_META } from "@/lib/itemDisplay";
 import {
   MapPin,
-  FlaskConical,
-  Cpu,
-  Beaker,
   QrCode,
   BellRing,
   Pencil,
@@ -26,37 +24,6 @@ interface ItemCardProps {
   onEditItem: (item: LabItem) => void;
 }
 
-const STATUS_BADGE: Record<
-  LabItem["status"],
-  { label: string; classes: string; dot: string }
-> = {
-  available: {
-    label: "Disponível",
-    classes: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    dot: "bg-emerald-500",
-  },
-  in_use: {
-    label: "Em uso",
-    classes: "bg-sky-50 text-sky-700 border-sky-200",
-    dot: "bg-sky-500",
-  },
-  low_stock: {
-    label: "Estoque Baixo",
-    classes: "bg-amber-50 text-amber-800 border-amber-200",
-    dot: "bg-amber-500",
-  },
-  maintenance: {
-    label: "Manutenção",
-    classes: "bg-rose-50 text-rose-700 border-rose-200",
-    dot: "bg-rose-500",
-  },
-  empty: {
-    label: "Esgotado",
-    classes: "bg-slate-100 text-slate-600 border-slate-300",
-    dot: "bg-slate-400",
-  },
-};
-
 export function ItemCard({
   item,
   location,
@@ -67,27 +34,11 @@ export function ItemCard({
   onEditItem,
 }: ItemCardProps) {
   const statusInfo = STATUS_BADGE[item.status];
-
-  const CategoryIcon =
-    item.category === "reagent"
-      ? FlaskConical
-      : item.category === "equipment"
-      ? Cpu
-      : Beaker;
-
-  const categoryStyle =
-    item.category === "reagent"
-      ? "bg-unb-greenSoft text-unb-green"
-      : item.category === "equipment"
-      ? "bg-unb-blueSoft text-unb-blue"
-      : "bg-teal-50 text-teal-700";
-
-  const categoryLabel =
-    item.category === "reagent"
-      ? "Reagente"
-      : item.category === "equipment"
-      ? "Equipamento"
-      : "Vidraria";
+  const {
+    Icon: CategoryIcon,
+    style: categoryStyle,
+    label: categoryLabel,
+  } = CATEGORY_META[item.category];
 
   return (
     <motion.div

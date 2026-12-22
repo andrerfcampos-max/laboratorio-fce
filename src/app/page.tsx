@@ -21,6 +21,7 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { normalizeText } from "@/lib/utils";
 import { LabFloorPlan } from "@/components/LabFloorPlan";
 import { ItemCard } from "@/components/ItemCard";
+import { ItemTable, CatalogSortOrder } from "@/components/ItemTable";
 import { ItemDetailModal } from "@/components/ItemDetailModal";
 import { QRLabelCenterModal } from "@/components/QRLabelCenterModal";
 import { QuickAlertModal } from "@/components/QuickAlertModal";
@@ -46,12 +47,18 @@ import {
   SlidersHorizontal,
   Award,
   MessageSquarePlus,
+  LayoutGrid,
+  List,
+  ArrowUpDown,
 } from "lucide-react";
 
 const STORAGE_ITEMS_KEY = "fce_unb_lab_items_v2";
 const STORAGE_LOCATIONS_KEY = "fce_unb_lab_locations_v2";
 const STORAGE_ALERTS_KEY = "fce_unb_lab_alerts_v1";
 const STORAGE_DEV_FEEDBACK_KEY = "fce_unb_lab_dev_feedback_v1";
+const STORAGE_VIEW_MODE_KEY = "fce_unb_catalog_view_mode_v1";
+
+type CatalogViewMode = "cards" | "list";
 
 type QuickFilter =
   | "all"
@@ -84,6 +91,8 @@ export default function LabSystemPage() {
   const [showDevFeedback, setShowDevFeedback] = useState(false);
   const [isTechnicianMode, setIsTechnicianMode] = useState(false);
   const [devFeedbacks, setDevFeedbacks] = useState<DevFeedbackMessage[]>([]);
+  const [viewMode, setViewMode] = useState<CatalogViewMode>("cards");
+  const [sortOrder, setSortOrder] = useState<CatalogSortOrder>("default");
 
   // Modais e Destaques
   const [detailItem, setDetailItem] = useState<LabItem | null>(null);
@@ -136,6 +145,13 @@ export default function LabSystemPage() {
         const parsedFeedbacks = JSON.parse(savedFeedbacks);
         if (Array.isArray(parsedFeedbacks)) {
           setDevFeedbacks(parsedFeedbacks);
+        }
+      }
+      const savedViewMode = localStorage.getItem(STORAGE_VIEW_MODE_KEY);
+      if (savedViewMode === "list" || savedViewMode === "cards") {
+        setViewMode(savedViewMode);
+        if (savedViewMode === "list") {
+          setSortOrder("name_asc");
         }
       }
     } catch {
@@ -341,6 +357,44 @@ export default function LabSystemPage() {
     quickFilter,
     searchQuery,
   ]);
+
+  const displayedItems = useMemo(() => {
+    if (sortOrder === "default") return filteredItems;
+    const copy = [...filteredItems];
+    if (sortOrder === "name_asc") {
+      copy.sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })
+      );
+    } else if (sortOrder === "name_desc") {
+      copy.sort((a, b) =>
+        b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" })
+      );
+    } else if (sortOrder === "code_asc") {
+      copy.sort((a, b) =>
+        a.code.localeCompare(b.code, "pt-BR", {
+          numeric: true,
+          sensitivity: "base",
+        })
+      );
+    }
+    return copy;
+  }, [filteredItems, sortOrder]);
+
+  const handleChangeViewMode = (mode: CatalogViewMode) => {
+    setViewMode(mode);
+    if (mode === "list" && sortOrder === "default") {
+      setSortOrder("name_asc");
+    }
+    try {
+      localStorage.setItem(STORAGE_VIEW_MODE_KEY, mode);
+    } catch {
+      // ignora erro de storage privado
+    }
+  };
+
+  const handleToggleNameSort = () => {
+    setSortOrder((prev) => (prev === "name_asc" ? "name_desc" : "name_asc"));
+  };
 
   // Ações Principais
   const handleLocateOnMap = (item: LabItem) => {
@@ -993,36 +1047,105 @@ export default function LabSystemPage() {
               )}
             </div>
 
-            {hasActiveFilters && (
-              <button
-                onClick={clearAllFilters}
-                className="text-xs font-bold text-unb-blue hover:underline flex items-center gap-1"
+            <div className="flex flex-wrap items-center gap-2">
+              {hasActiveFilters && (
+                <button
+                  onClick={clearAllFilters}
+                  className="text-xs font-bold text-unb-blue hover:underline flex items-center gap-1 mr-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Limpar todos os filtros
+                </button>
+              )}
+
+              {/* Ordenação */}
+              <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                <select
+                  aria-label="Ordenar catálogo"
+                  value={sortOrder}
+                  onChange={(e) =>
+                    setSortOrder(e.target.value as CatalogSortOrder)
+                  }
+                  className="text-xs font-semibold text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+                >
+                  <option value="default">Ordem padrão</option>
+                  <option value="name_asc">Nome (A–Z)</option>
+                  <option value="name_desc">Nome (Z–A)</option>
+                  <option value="code_asc">Código</option>
+                </select>
+              </div>
+
+              {/* Alternador Cards / Lista */}
+              <div
+                className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80"
+                role="group"
+                aria-label="Modo de visualização do catálogo"
               >
-                <X className="w-3.5 h-3.5" />
-                Limpar todos os filtros
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode("cards")}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    viewMode === "cards"
+                      ? "bg-white text-unb-green shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  Cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode("list")}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    viewMode === "list"
+                      ? "bg-white text-unb-green shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  Lista
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Grid Responsiva de Cartões */}
-          {filteredItems.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredItems.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  location={locationMap[item.locationId]}
-                  isTechnicianMode={isTechnicianMode}
-                  onOpenDetails={(it) => setDetailItem(it)}
-                  onLocateOnMap={handleLocateOnMap}
-                  onReportAlert={(it) => setAlertTargetItem(it)}
-                  onEditItem={(it) => {
-                    setEditingItem(it);
-                    setIsFormModalOpen(true);
-                  }}
-                />
-              ))}
-            </div>
+          {/* Grid Responsiva de Cartões ou Lista em Tabela */}
+          {displayedItems.length > 0 ? (
+            viewMode === "list" ? (
+              <ItemTable
+                items={displayedItems}
+                locationMap={locationMap}
+                isTechnicianMode={isTechnicianMode}
+                sortOrder={sortOrder}
+                onToggleNameSort={handleToggleNameSort}
+                onOpenDetails={(it) => setDetailItem(it)}
+                onLocateOnMap={handleLocateOnMap}
+                onReportAlert={(it) => setAlertTargetItem(it)}
+                onEditItem={(it) => {
+                  setEditingItem(it);
+                  setIsFormModalOpen(true);
+                }}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {displayedItems.map((item) => (
+                  <ItemCard
+                    key={item.id}
+                    item={item}
+                    location={locationMap[item.locationId]}
+                    isTechnicianMode={isTechnicianMode}
+                    onOpenDetails={(it) => setDetailItem(it)}
+                    onLocateOnMap={handleLocateOnMap}
+                    onReportAlert={(it) => setAlertTargetItem(it)}
+                    onEditItem={(it) => {
+                      setEditingItem(it);
+                      setIsFormModalOpen(true);
+                    }}
+                  />
+                ))}
+              </div>
+            )
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
